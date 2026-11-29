@@ -7,10 +7,9 @@ const c=document.getElementById('c'),g=c.getContext('2d');
 const P={ink:'#1a1c2c',plum:'#5d275d',red:'#b13e53',orange:'#ef7d57',gold:'#ffcd75',lime:'#a7f070',navy:'#29366f',blue:'#3b5dc9',cyan:'#73eff7',white:'#f4f4f4',gray:'#94b0c2',slate:'#566c86',dark:'#333c57'};
 const W=640,H=400,R=170,HALF=0.9,HALO=10;let fa=0;
 const L=[{walls:[[200,120,40,160],[360,60,40,140],[360,260,40,100],[120,40,60,30]],start:[40,200],exit:[600,200],shades:[[520,100],[500,320],[110,330]]},
-        {walls:[[160,0,30,230],[160,290,30,110],[320,100,30,200],[470,0,30,150],[470,210,30,190]],start:[40,200],exit:[600,200],shades:[[250,60],[400,350],[560,60]]},
-        {walls:[[150,80,30,100],[150,230,30,110],[280,0,30,140],[280,200,30,200],[410,60,30,120],[410,240,30,100],[520,120,30,160]],start:[40,200],exit:[600,60],shades:[[220,30],[350,360],[470,30],[590,330]]}];
+        {walls:[[160,0,30,230],[160,290,30,110],[320,100,30,200],[470,0,30,150],[470,210,30,190]],start:[40,200],exit:[600,200],shades:[[250,60],[400,350],[560,60]]}];
 let started=0,aim=null,lv=0,px,py,sh,keys={},dead=0,won=0,msg='',tch=null,MUTE=false,AC=null,tick=0,kills=0;
-const SP=2,SSL=[0.9,1.3,1.5];
+const SP=2,SSL=[0.9,1.3];
 function rects(){return L[lv].walls.concat([[-10,-10,W+20,10],[-10,H,W+20,10],[-10,-10,10,H+20],[W,-10,10,H+20]])}
 function segs(){const s=[];for(const [x,y,w,h] of rects()){s.push([x,y,x+w,y],[x+w,y,x+w,y+h],[x+w,y+h,x,y+h],[x,y+h,x,y])}return s}
 function ray(ox,oy,dx,dy,S){let best=1e9;for(const [x1,y1,x2,y2] of S){const sx=x2-x1,sy=y2-y1,d=dx*sy-dy*sx;if(Math.abs(d)<1e-9)continue;const t=((x1-ox)*sy-(y1-oy)*sx)/d,u=((x1-ox)*dy-(y1-oy)*dx)/d;if(t>0&&u>=-1e-6&&u<=1+1e-6&&t<best)best=t}return best}
@@ -21,7 +20,7 @@ function inPoly(x,y,poly){let ins=false;for(let i=0,j=poly.length-1;i<poly.lengt
 function lit(x,y,poly){const d=Math.hypot(x-px,y-py);if(d<HALO)return true;if(d>=R||!inPoly(x,y,poly))return false;let da=Math.atan2(y-py,x-px)-fa;da=Math.atan2(Math.sin(da),Math.cos(da));return Math.abs(da)<HALF}
 function blocked(x,y,r=7){for(const [rx,ry,rw,rh] of rects())if(x+r>rx&&x-r<rx+rw&&y+r>ry&&y-r<ry+rh)return true;return false}
 function beep(f,d,v=.04){if(MUTE)return;try{if(!AC)AC=new AudioContext();const o=AC.createOscillator(),a=AC.createGain();o.type='triangle';o.frequency.value=f;a.gain.setValueAtTime(.0001,AC.currentTime);a.gain.linearRampToValueAtTime(v,AC.currentTime+.01);a.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.connect(a);a.connect(AC.destination);o.start();o.stop(AC.currentTime+d+.02)}catch(e){}}
-function load(i){lv=i;px=L[i].start[0];py=L[i].start[1];sh=L[i].shades.map(([x,y])=>({x,y,froze:0}));dead=0;msg=['Shades only move in the dark. Keep them in your light.','More of them. Walls throw shadow.','Four. Do not turn your back on the gaps.'][i];tick=0}
+function load(i){lv=i;px=L[i].start[0];py=L[i].start[1];sh=L[i].shades.map(([x,y])=>({x,y,froze:0}));dead=0;msg=['Shades only move in the dark. Keep them in your light.','More of them. Walls throw shadow.'][i];tick=0}
 let poly=[];
 function step(){tick++;let dx=0,dy=0;if(keys.ArrowLeft||keys.KeyA)dx--;if(keys.ArrowRight||keys.KeyD)dx++;if(keys.ArrowUp||keys.KeyW)dy--;if(keys.ArrowDown||keys.KeyS)dy++;
  if(tch){const ex=tch[0]-px,ey=tch[1]-py;if(ex<-6)dx=-1;if(ex>6)dx=1;if(ey<-6)dy=-1;if(ey>6)dy=1}
