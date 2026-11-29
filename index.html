@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HUSH</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;background:#1a1c2c;height:100%;display:flex;align-items:center;justify-content:center}canvas{max-width:100vw;max-height:100vh;image-rendering:pixelated}</style></head>
+<body><canvas id="c" width="640" height="400"></canvas><script>
+// HUSH prototype: you carry a lantern. Shades only move while they are in the dark. Light freezes them; walls throw shadow.
+// Visibility polygon by ray casting (technique: Red Blob Games 2D visibility).
+const c=document.getElementById('c'),g=c.getContext('2d');
+const P={ink:'#1a1c2c',plum:'#5d275d',red:'#b13e53',orange:'#ef7d57',gold:'#ffcd75',lime:'#a7f070',navy:'#29366f',blue:'#3b5dc9',cyan:'#73eff7',white:'#f4f4f4',gray:'#94b0c2',slate:'#566c86',dark:'#333c57'};
+const W=640,H=400,R=170,HALF=0.9,HALO=10;let fa=0;
+const L=[{walls:[[200,120,40,160],[360,60,40,140],[360,260,40,100],[120,40,60,30]],start:[40,200],exit:[600,200],shades:[[520,100],[500,320],[110,330]]},
+        {walls:[[160,0,30,230],[160,290,30,110],[320,100,30,200],[470,0,30,150],[470,210,30,190]],start:[40,200],exit:[600,200],shades:[[250,60],[400,350],[560,60]]},
+        {walls:[[150,80,30,100],[150,230,30,110],[280,0,30,140],[280,200,30,200],[410,60,30,120],[410,240,30,100],[520,120,30,160]],start:[40,200],exit:[600,60],shades:[[220,30],[350,360],[470,30],[590,330]]}];
+let started=0,aim=null,lv=0,px,py,sh,keys={},dead=0,won=0,msg='',tch=null,MUTE=false,AC=null,tick=0,kills=0;
+const SP=2,SSL=[0.9,1.3,1.5];
+function rects(){return L[lv].walls.concat([[-10,-10,W+20,10],[-10,H,W+20,10],[-10,-10,10,H+20],[W,-10,10,H+20]])}
+function segs(){const s=[];for(const [x,y,w,h] of rects()){s.push([x,y,x+w,y],[x+w,y,x+w,y+h],[x+w,y+h,x,y+h],[x,y+h,x,y])}return s}
+function ray(ox,oy,dx,dy,S){let best=1e9;for(const [x1,y1,x2,y2] of S){const sx=x2-x1,sy=y2-y1,d=dx*sy-dy*sx;if(Math.abs(d)<1e-9)continue;const t=((x1-ox)*sy-(y1-oy)*sx)/d,u=((x1-ox)*dy-(y1-oy)*dx)/d;if(t>0&&u>=-1e-6&&u<=1+1e-6&&t<best)best=t}return best}
+function vis(){const S=segs(),pts=[];const ang=new Set();
+ for(const [x1,y1,x2,y2] of S)for(const [x,y] of [[x1,y1],[x2,y2]]){const a=Math.atan2(y-py,x-px);ang.add(a-1e-4);ang.add(a);ang.add(a+1e-4)}
+ const A=[...ang].sort((a,b)=>a-b);for(const a of A){const dx=Math.cos(a),dy=Math.sin(a);const t=Math.min(ray(px,py,dx,dy,S),R);pts.push([px+dx*t,py+dy*t])}return pts}
+function inPoly(x,y,poly){let ins=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)ins=!ins}return ins}
+function lit(x,y,poly){const d=Math.hypot(x-px,y-py);if(d<HALO)return true;if(d>=R||!inPoly(x,y,poly))return false;let da=Math.atan2(y-py,x-px)-fa;da=Math.atan2(Math.sin(da),Math.cos(da));return Math.abs(da)<HALF}
+function blocked(x,y,r=7){for(const [rx,ry,rw,rh] of rects())if(x+r>rx&&x-r<rx+rw&&y+r>ry&&y-r<ry+rh)return true;return false}
+function beep(f,d,v=.04){if(MUTE)return;try{if(!AC)AC=new AudioContext();const o=AC.createOscillator(),a=AC.createGain();o.type='triangle';o.frequency.value=f;a.gain.setValueAtTime(.0001,AC.currentTime);a.gain.linearRampToValueAtTime(v,AC.currentTime+.01);a.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.connect(a);a.connect(AC.destination);o.start();o.stop(AC.currentTime+d+.02)}catch(e){}}
+function load(i){lv=i;px=L[i].start[0];py=L[i].start[1];sh=L[i].shades.map(([x,y])=>({x,y,froze:0}));dead=0;msg=['Shades only move in the dark. Keep them in your light.','More of them. Walls throw shadow.','Four. Do not turn your back on the gaps.'][i];tick=0}
+let poly=[];
+function step(){tick++;let dx=0,dy=0;if(keys.ArrowLeft||keys.KeyA)dx--;if(keys.ArrowRight||keys.KeyD)dx++;if(keys.ArrowUp||keys.KeyW)dy--;if(keys.ArrowDown||keys.KeyS)dy++;
+ if(tch){const ex=tch[0]-px,ey=tch[1]-py;if(ex<-6)dx=-1;if(ex>6)dx=1;if(ey<-6)dy=-1;if(ey>6)dy=1}
+ if(aim)fa=Math.atan2(aim[1]-py,aim[0]-px);else if(dx||dy)fa=Math.atan2(dy,dx);
+ if(dx&&dy){dx*=.707;dy*=.707}if(dead>0){dead--;if(dead===0)load(lv);return}
+ if(!blocked(px+dx*SP,py))px+=dx*SP;if(!blocked(px,py+dy*SP))py+=dy*SP;
+ poly=vis();
+ for(const s of sh){const l=lit(s.x,s.y,poly);if(l!==!!s.lit&&tick>5){beep(l?520:150,l?.08:.1,l?.03:.03)}s.lit=l;if(l){s.froze=1;continue}s.froze=0;
+  const ex=px-s.x,ey=py-s.y,d=Math.hypot(ex,ey)||1;const SS=SSL[lv],nx=s.x+ex/d*SS,ny=s.y+ey/d*SS;if(!blocked(nx,s.y,6))s.x=nx;if(!blocked(s.x,ny,6))s.y=ny;
+  if(Math.hypot(px-s.x,py-s.y)<13){dead=50;kills++;beep(110,.4,.06)}}
+ if(Math.hypot(px-L[lv].exit[0],py-L[lv].exit[1])<14&&!dead){beep(880,.2);if(lv<L.length-1)load(lv+1);else{won=1}}}
+function draw(){g.fillStyle=P.ink;g.fillRect(0,0,W,H);
+ if(!poly.length)poly=vis();
+ // lit floor
+ g.save();g.beginPath();poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.clip();
+ g.beginPath();g.moveTo(px,py);g.arc(px,py,R,fa-HALF,fa+HALF);g.closePath();g.arc(px,py,HALO,0,6.3);g.clip('nonzero');
+ const gr=g.createRadialGradient(px,py,10,px,py,R);gr.addColorStop(0,P.gold);gr.addColorStop(.5,P.orange);gr.addColorStop(1,P.plum);g.globalAlpha=.55;g.fillStyle=gr;g.fillRect(0,0,W,H);g.globalAlpha=1;
+ for(const s of sh){if(s.lit){g.fillStyle=P.cyan;g.fillRect(s.x-8,s.y-8,16,16);g.fillStyle=P.ink;g.fillRect(s.x-4,s.y-3,3,4);g.fillRect(s.x+1,s.y-3,3,4)}}
+ g.restore();
+ // walls
+ for(const [x,y,w,h] of L[lv].walls){g.fillStyle=P.dark;g.fillRect(x,y,w,h);g.fillStyle=P.slate;g.fillRect(x,y,w,3)}
+ // shades in dark: only a faint pair of eyes
+ for(const s of sh)if(!s.lit){g.fillStyle=P.red;g.fillRect(s.x-4,s.y-3,3,3);g.fillRect(s.x+1,s.y-3,3,3)}
+ // exit
+ const e=L[lv].exit;g.strokeStyle=P.lime;g.lineWidth=2;g.strokeRect(e[0]-9,e[1]-9,18,18);
+ // player
+ g.fillStyle=dead?P.red:P.white;g.fillRect(px-7,py-7,14,14);g.fillStyle=P.ink;g.fillRect(px-3,py-3,3,3);g.fillRect(px+1,py-3,3,3);
+ g.fillStyle=P.ink;g.fillRect(0,0,W,22);g.fillStyle=P.white;g.font='bold 14px monospace';g.fillText('HUSH  '+(lv+1)+'/'+L.length,8,16);g.fillStyle=P.gray;g.font='12px monospace';g.fillText(msg,150,16)}
+function title(){g.fillStyle=P.ink;g.fillRect(0,0,W,H);g.fillStyle=P.gold;g.font='bold 56px monospace';g.fillText('HUSH',240,150);g.fillStyle=P.gray;g.font='14px monospace';
+ ['Shades only move in the dark.','Your lantern lights a cone where you aim.','Desktop: WASD to walk, mouse to aim.','Touch: left half walks, right half aims.','','Press any key or tap to start.  M mutes.'].forEach((t,i)=>g.fillText(t,170,200+i*22))}
+function frame(){if(!started){title();requestAnimationFrame(frame);return}if(!won)step();draw();if(won){g.fillStyle='rgba(26,28,44,.8)';g.fillRect(0,150,W,100);g.fillStyle=P.gold;g.font='bold 24px monospace';g.fillText('You carried the light out.',150,200);g.fillStyle=P.gray;g.font='13px monospace';g.fillText('Deaths: '+kills+'.  Press R to play again.',200,226)}requestAnimationFrame(frame)}
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyM'){MUTE=!MUTE}if(!started){started=1;return}if(e.code==='KeyR'){if(won){won=0;kills=0;load(0)}else load(lv)}if(e.code.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.code]=false);
+function cp(t){const r=c.getBoundingClientRect();return [(t.clientX-r.left)*W/r.width,(t.clientY-r.top)*H/r.height]}
+// desktop: mouse aims the lantern. touch: drag on the left half to walk, drag on the right half to aim.
+c.addEventListener('mousedown',()=>{started=1});c.addEventListener('mousemove',e=>{aim=cp(e)});
+let tM=null,tA=null;
+function tt(e){e.preventDefault();started=1;tch=null;aim=aim;for(const t of e.touches){const p=cp(t);if(p[0]<W/2)tch=[px+(p[0]-120)*1,py+(p[1]-250)*1]; else aim=[p[0],p[1]]}}
+c.addEventListener('touchstart',tt,{passive:false});c.addEventListener('touchmove',tt,{passive:false});
+c.addEventListener('touchend',e=>{e.preventDefault();if(![...e.touches].some(t=>cp(t)[0]<W/2))tch=null},{passive:false});
+window.__h={start:()=>{started=1},s:()=>({lv,px,py,dead,won,sh:sh.map(s=>({x:s.x|0,y:s.y|0,lit:s.lit}))}),step:()=>step(),set:(x,y)=>{px=x;py=y},load,shadeAt:(i,x,y)=>{sh[i].x=x;sh[i].y=y}};
+load(0);requestAnimationFrame(frame);
+</script></body></html>
