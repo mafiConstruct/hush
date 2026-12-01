@@ -22,6 +22,16 @@ function blocked(x,y,r=7){for(const [rx,ry,rw,rh] of rects())if(x+r>rx&&x-r<rx+r
 function beep(f,d,v=.04){if(MUTE)return;try{if(!AC)AC=new AudioContext();const o=AC.createOscillator(),a=AC.createGain();o.type='triangle';o.frequency.value=f;a.gain.setValueAtTime(.0001,AC.currentTime);a.gain.linearRampToValueAtTime(v,AC.currentTime+.01);a.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.connect(a);a.connect(AC.destination);o.start();o.stop(AC.currentTime+d+.02)}catch(e){}}
 function load(i){lv=i;px=L[i].start[0];py=L[i].start[1];sh=L[i].shades.map(([x,y])=>({x,y,froze:0}));dead=0;msg=['Shades only move in the dark. Keep them in your light.','More of them. Walls throw shadow.'][i];tick=0}
 let poly=[];
+// ---- visual pass (art only, logic untouched) ----
+const FL=document.createElement('canvas');FL.width=W;FL.height=H;(function(){const f=FL.getContext('2d');f.fillStyle='#262a45';f.fillRect(0,0,W,H);
+ for(let y=0;y<H;y+=20)for(let x=0;x<W;x+=20){const v=((x*7+y*13)%5);f.fillStyle=['#2b3050','#252a47','#2e3454','#282d4b','#303658'][v];f.fillRect(x+1,y+1,18,18);f.fillStyle='#1d2038';f.fillRect(x,y,20,1);f.fillRect(x,y,1,20);
+  if(((x*31+y*17)%7)===0){f.fillStyle='#3a4268';f.fillRect(x+6,y+9,5,1);f.fillRect(x+9,y+10,3,1)}if(((x*11+y*29)%9)===0){f.fillStyle='#1a1c2c';f.fillRect(x+12,y+4,2,2)}}})();
+const VIG=(function(){const v=document.createElement('canvas');v.width=W;v.height=H;const f=v.getContext('2d');const gr=f.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,W*.62);gr.addColorStop(0,'rgba(10,10,22,0)');gr.addColorStop(1,'rgba(10,10,22,.55)');f.fillStyle=gr;f.fillRect(0,0,W,H);return v})();
+const MOTE=[];for(let i=0;i<46;i++)MOTE.push({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.25,vy:-.1-Math.random()*.2,p:Math.random()*6.3});
+function shadeBody(x,y,t,frozen,mv){const w=16,b=frozen?0:Math.sin(t*.25+x)*1.2;
+ if(frozen){g.fillStyle='#2a8fb0';g.fillRect(x-9,y-9,18,18);g.fillStyle=P.cyan;g.fillRect(x-8,y-8,16,16);g.fillStyle='#c9fbff';g.fillRect(x-8,y-8,16,3);g.fillRect(x-8,y-8,3,10);g.fillStyle=P.white;g.fillRect(x+3,y+4,3,3);g.fillRect(x-6,y+5,2,2);g.fillStyle=P.ink;g.fillRect(x-4,y-3,3,5);g.fillRect(x+1,y-3,3,5);g.fillStyle=P.blue;g.fillRect(x-3,y+5,6,1)}
+ else{g.fillStyle='rgba(177,62,83,.18)';g.beginPath();g.arc(x,y,12,0,6.3);g.fill();g.fillStyle=P.red;g.fillRect(x-5,y-4+b,4,4);g.fillRect(x+1,y-4+b,4,4);g.fillStyle=P.gold;g.fillRect(x-4,y-3+b,2,2);g.fillRect(x+2,y-3+b,2,2)}}
+
 function step(){tick++;let dx=0,dy=0;if(keys.ArrowLeft||keys.KeyA)dx--;if(keys.ArrowRight||keys.KeyD)dx++;if(keys.ArrowUp||keys.KeyW)dy--;if(keys.ArrowDown||keys.KeyS)dy++;
  if(tch){const ex=tch[0]-px,ey=tch[1]-py;if(ex<-6)dx=-1;if(ex>6)dx=1;if(ey<-6)dy=-1;if(ey>6)dy=1}
  if(aim)fa=Math.atan2(aim[1]-py,aim[0]-px);else if(dx||dy)fa=Math.atan2(dy,dx);
@@ -32,25 +42,55 @@ function step(){tick++;let dx=0,dy=0;if(keys.ArrowLeft||keys.KeyA)dx--;if(keys.A
   const ex=px-s.x,ey=py-s.y,d=Math.hypot(ex,ey)||1;const SS=SSL[lv],nx=s.x+ex/d*SS,ny=s.y+ey/d*SS;if(!blocked(nx,s.y,6))s.x=nx;if(!blocked(s.x,ny,6))s.y=ny;
   if(Math.hypot(px-s.x,py-s.y)<13){dead=50;kills++;beep(110,.4,.06)}}
  if(Math.hypot(px-L[lv].exit[0],py-L[lv].exit[1])<14&&!dead){beep(880,.2);if(lv<L.length-1)load(lv+1);else{won=1}}}
-function draw(){g.fillStyle=P.ink;g.fillRect(0,0,W,H);
+function draw(){const T=tick;g.fillStyle=P.ink;g.fillRect(0,0,W,H);
  if(!poly.length)poly=vis();
+ g.globalAlpha=.09;g.drawImage(FL,0,0);g.globalAlpha=1;
  // lit floor
  g.save();g.beginPath();poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.clip();
  g.beginPath();g.moveTo(px,py);g.arc(px,py,R,fa-HALF,fa+HALF);g.closePath();g.arc(px,py,HALO,0,6.3);g.clip('nonzero');
- const gr=g.createRadialGradient(px,py,10,px,py,R);gr.addColorStop(0,P.gold);gr.addColorStop(.5,P.orange);gr.addColorStop(1,P.plum);g.globalAlpha=.55;g.fillStyle=gr;g.fillRect(0,0,W,H);g.globalAlpha=1;
- for(const s of sh){if(s.lit){g.fillStyle=P.cyan;g.fillRect(s.x-8,s.y-8,16,16);g.fillStyle=P.ink;g.fillRect(s.x-4,s.y-3,3,4);g.fillRect(s.x+1,s.y-3,3,4)}}
+ g.drawImage(FL,0,0);
+ const fl=1+Math.sin(T*.21)*.03+Math.sin(T*.57)*.02;const gr=g.createRadialGradient(px,py,10,px,py,R*fl);gr.addColorStop(0,P.gold);gr.addColorStop(.45,P.orange);gr.addColorStop(1,P.plum);g.globalAlpha=.5;g.fillStyle=gr;g.fillRect(0,0,W,H);g.globalAlpha=1;
+ for(const m of MOTE){m.x+=m.vx;m.y+=m.vy;if(m.y<0)m.y=H;if(m.x<0)m.x=W;if(m.x>W)m.x=0;g.fillStyle='rgba(255,230,160,'+(.35+.3*Math.sin(T*.05+m.p))+')';g.fillRect(m.x|0,m.y|0,2,2)}
+ for(const s of sh){if(s.lit)shadeBody(s.x,s.y,T,true)}
  g.restore();
  // walls
- for(const [x,y,w,h] of L[lv].walls){g.fillStyle=P.dark;g.fillRect(x,y,w,h);g.fillStyle=P.slate;g.fillRect(x,y,w,3)}
- // shades in dark: only a faint pair of eyes
- for(const s of sh)if(!s.lit){g.fillStyle=P.red;g.fillRect(s.x-4,s.y-3,3,3);g.fillRect(s.x+1,s.y-3,3,3)}
- // exit
- const e=L[lv].exit;g.strokeStyle=P.lime;g.lineWidth=2;g.strokeRect(e[0]-9,e[1]-9,18,18);
- // player
- g.fillStyle=dead?P.red:P.white;g.fillRect(px-7,py-7,14,14);g.fillStyle=P.ink;g.fillRect(px-3,py-3,3,3);g.fillRect(px+1,py-3,3,3);
- g.fillStyle=P.ink;g.fillRect(0,0,W,22);g.fillStyle=P.white;g.font='bold 14px monospace';g.fillText('HUSH  '+(lv+1)+'/'+L.length,8,16);g.fillStyle=P.gray;g.font='12px monospace';g.fillText(msg,150,16)}
-function title(){g.fillStyle=P.ink;g.fillRect(0,0,W,H);g.fillStyle=P.gold;g.font='bold 56px monospace';g.fillText('HUSH',240,150);g.fillStyle=P.gray;g.font='14px monospace';
- ['Shades only move in the dark.','Your lantern lights a cone where you aim.','Desktop: WASD to walk, mouse to aim.','Touch: left half walks, right half aims.','','Press any key or tap to start.  M mutes.'].forEach((t,i)=>g.fillText(t,170,200+i*22))}
+ for(const [x,y,w,h] of L[lv].walls){g.fillStyle='rgba(10,10,22,.55)';g.fillRect(x+4,y+5,w,h);g.fillStyle=P.dark;g.fillRect(x,y,w,h);
+  g.fillStyle='#2a3150';for(let yy=y+9;yy<y+h;yy+=10)g.fillRect(x,yy,w,1);for(let yy=y,r=0;yy<y+h;yy+=10,r++)for(let xx=x+(r%2?6:0);xx<x+w;xx+=12)g.fillRect(xx,yy,1,10);
+  g.fillStyle=P.slate;g.fillRect(x,y,w,3);g.fillStyle='#7f98b4';g.fillRect(x,y,w,1);g.fillStyle='#232a45';g.fillRect(x,y+h-2,w,2)}
+ // shades in dark
+ for(const s of sh)if(!s.lit)shadeBody(s.x,s.y,T,false);
+ // exit door
+ const e=L[lv].exit,pu=.5+.5*Math.sin(T*.12);g.fillStyle='rgba(167,240,112,'+(.12+.12*pu)+')';g.beginPath();g.arc(e[0],e[1],20+4*pu,0,6.3);g.fill();
+ g.fillStyle='#1d3a22';g.fillRect(e[0]-9,e[1]-12,18,24);g.fillStyle=P.lime;g.fillRect(e[0]-9,e[1]-12,18,2);g.fillRect(e[0]-9,e[1]-12,2,24);g.fillRect(e[0]+7,e[1]-12,2,24);g.fillStyle='rgba(167,240,112,'+(.4+.4*pu)+')';g.fillRect(e[0]-5,e[1]-8,10,18);
+ // player + lantern halo
+ g.fillStyle='rgba(255,205,117,.20)';g.beginPath();g.arc(px,py,26,0,6.3);g.fill();
+ g.fillStyle=dead?P.red:P.white;g.fillRect(px-7,py-7,14,14);g.fillStyle=dead?'#7a2234':P.gray;g.fillRect(px-7,py+4,14,3);g.fillStyle=P.ink;g.fillRect(px-3,py-3,3,3);g.fillRect(px+1,py-3,3,3);
+ const lx=px+Math.cos(fa)*11,ly=py+Math.sin(fa)*11;g.fillStyle=P.gold;g.fillRect(lx-2,ly-2,5,5);g.fillStyle=P.white;g.fillRect(lx-1,ly-1,2,2);
+ g.drawImage(VIG,0,0);
+ if(dead){g.fillStyle='rgba(177,62,83,'+(.35*dead/50)+')';g.fillRect(0,0,W,H)}
+ // HUD
+ g.fillStyle='#10121f';g.fillRect(0,0,W,26);g.fillStyle=P.slate;g.fillRect(0,26,W,1);
+ g.fillStyle=P.gold;g.fillRect(9,6,8,3);g.fillRect(8,9,10,10);g.fillStyle=P.orange;g.fillRect(10,11,6,6);g.fillStyle=P.white;g.fillRect(12,13,2,2);
+ for(let k=0;k<L.length;k++){g.fillStyle=k===lv?P.gold:P.dark;g.fillRect(30+k*16,10,12,8);if(k<lv){g.fillStyle=P.lime;g.fillRect(34+k*16,12,4,4)}}
+ g.fillStyle=P.white;g.font='bold 14px monospace';g.fillText('HUSH',72,18);g.fillStyle='#c2d0dc';g.font='13px monospace';g.fillText(msg,140,18)}
+function key(x,y,t){g.fillStyle=P.slate;g.fillRect(x,y,22,22);g.fillStyle=P.dark;g.fillRect(x+1,y+1,20,18);g.fillStyle=P.white;g.font='bold 13px monospace';g.fillText(t,x+7,y+15)}
+function title(){const t=performance.now()/1000,T=t*60;g.fillStyle=P.ink;g.fillRect(0,0,W,H);g.globalAlpha=.08;g.drawImage(FL,0,0);g.globalAlpha=1;
+ // swinging lantern cone reveals the title
+ const cx=320,cy=300,ang=-Math.PI/2+Math.sin(t*.7)*.85;
+ g.save();g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,330,ang-.5,ang+.5);g.closePath();g.clip();g.drawImage(FL,0,0);const gr=g.createRadialGradient(cx,cy,10,cx,cy,330);gr.addColorStop(0,P.gold);gr.addColorStop(.5,P.orange);gr.addColorStop(1,P.plum);g.globalAlpha=.45;g.fillStyle=gr;g.fillRect(0,0,W,H);g.globalAlpha=1;
+ // two shades: frozen cyan when the cone passes them
+ const S2=[[170,150],[470,160]];for(const [sx,sy] of S2){let da=Math.atan2(sy-cy,sx-cx)-ang;da=Math.atan2(Math.sin(da),Math.cos(da));if(Math.abs(da)<.5)shadeBody(sx,sy,T,true)}
+ g.restore();
+ for(const [sx,sy] of S2){let da=Math.atan2(sy-cy,sx-cx)-ang;da=Math.atan2(Math.sin(da),Math.cos(da));if(Math.abs(da)>=.5)shadeBody(sx,sy+Math.sin(T*.07+sx)*2,T,false)}
+ // title with glow
+ g.font='bold 64px monospace';g.textAlign='center';g.fillStyle='rgba(255,205,117,.18)';for(const [ox,oy] of [[-2,0],[2,0],[0,-2],[0,2]])g.fillText('HUSH',320+ox,120+oy);g.fillStyle=P.gold;g.fillText('HUSH',320,120);g.fillStyle=P.orange;g.fillRect(212,128,216,3);
+ g.font='13px monospace';g.fillStyle='#c2d0dc';g.fillText('shades only move in the dark',320,152);
+ // icon row
+ key(150,360-120+.5|0,'W');key(126,380-120,'A');key(150,380-120,'S');key(174,380-120,'D');g.textAlign='left';g.fillStyle=P.white;g.font='12px monospace';g.fillText('walk',139,300);
+ g.fillStyle=P.slate;g.fillRect(292,246,22,34);g.fillStyle=P.white;g.fillRect(294,248,18,30);g.fillStyle=P.dark;g.fillRect(302,248,2,12);g.fillStyle=P.gold;g.fillRect(294,248,8,12);g.fillStyle=P.white;g.fillText('aim',293,300);
+ shadeBody(470,268,T,true);g.fillStyle=P.white;g.fillText('light freezes',437,300);
+ g.textAlign='center';g.fillStyle=P.gold;g.font='bold 14px monospace';if(((t*2)|0)%2===0)g.fillText('press any key or tap',320,352);g.fillStyle=P.slate;g.font='11px monospace';g.fillText('M mutes   R restarts   touch: left half walks, right half aims',320,376);g.textAlign='left';
+ g.drawImage(VIG,0,0)}
 function frame(){if(!started){title();requestAnimationFrame(frame);return}if(!won)step();draw();if(won){g.fillStyle='rgba(26,28,44,.8)';g.fillRect(0,150,W,100);g.fillStyle=P.gold;g.font='bold 24px monospace';g.fillText('You carried the light out.',150,200);g.fillStyle=P.gray;g.font='13px monospace';g.fillText('Deaths: '+kills+'.  Press R to play again.',200,226)}requestAnimationFrame(frame)}
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyM'){MUTE=!MUTE}if(!started){started=1;return}if(e.code==='KeyR'){if(won){won=0;kills=0;load(0)}else load(lv)}if(e.code.startsWith('Arrow'))e.preventDefault()});
 addEventListener('keyup',e=>keys[e.code]=false);
